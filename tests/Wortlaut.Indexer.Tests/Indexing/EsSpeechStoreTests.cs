@@ -67,6 +67,33 @@ public class EsSpeechStoreTests : IClassFixture<EsFixture>, IDisposable
     }
 
     [Fact]
+    public async Task IndexedSessions_AreReturnedPerLegislativePeriod()
+    {
+        await store.PrepareAsync(cancellationToken);
+        await IndexAndRefresh(
+            TestSpeeches.Create(id: "21-108-00100", session: 108),
+            TestSpeeches.Create(id: "21-108-00200", session: 108),
+            TestSpeeches.Create(id: "21-109-00100", session: 109),
+            TestSpeeches.Create(id: "20-5-00100", legislativePeriod: 20, session: 5));
+
+        var sessions = await store.GetIndexedSessionsAsync(21, cancellationToken);
+
+        Assert.Equal([108, 109], sessions.Order());
+    }
+
+    [Fact]
+    public async Task DeletedSpeeches_AreGoneFromTheIndex()
+    {
+        await store.PrepareAsync(cancellationToken);
+        await IndexAndRefresh(TestSpeeches.Create(id: "21-108-00100"), TestSpeeches.Create(id: "21-108-00200"));
+
+        await store.DeleteAsync(["21-108-00100", "21-108-00999"], cancellationToken);
+        using var refresh = await http.PostAsync($"{names.Index}/_refresh", content: null, cancellationToken);
+
+        Assert.Equal(1, await CountHits(names.Alias, new { match_all = new { } }));
+    }
+
+    [Fact]
     public async Task ParsedSampleProtocols_FitTheStrictMapping()
     {
         await store.PrepareAsync(cancellationToken);

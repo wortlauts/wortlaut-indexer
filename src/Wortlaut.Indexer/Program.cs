@@ -5,6 +5,7 @@ var rootCommand = new RootCommand("Wortlaut indexer: loads Bundestag plenary pro
 {
     DownloadCommand.Create(),
     ImportCommand.Create(),
+    SyncCommand.Create(),
 };
 
 return await rootCommand.Parse(args).InvokeAsync();

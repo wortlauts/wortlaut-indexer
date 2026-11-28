@@ -8,22 +8,20 @@ namespace Wortlaut.Indexer.Indexing;
 public sealed class EsSpeechStore(HttpClient http, IndexNames names) : ISpeechStore
 {
     private const string TemplateName = "wortlaut-speeches";
-    private const string JsonContentType = "application/json";
-    private const string NdjsonContentType = "application/x-ndjson";
     private const int BulkBatchSize = 100;
     private const int MaxSpeechesPerSession = 10_000;
-    private const int MaxReportedBulkFailures = 3;
+    private const int MaxSessionsPerPeriod = 1_000;
 
     public async Task PrepareAsync(CancellationToken cancellationToken)
     {
-        await SendAsync(HttpMethod.Put, $"_index_template/{TemplateName}", IndexTemplate.Json, JsonContentType, cancellationToken);
+        await EsRequest.SendAsync(http, HttpMethod.Put, $"_index_template/{TemplateName}", IndexTemplate.Json, EsRequest.JsonContentType, cancellationToken);
 
         if (!await IndexExistsAsync(cancellationToken))
         {
-            await SendAsync(HttpMethod.Put, names.Index, body: null, JsonContentType, cancellationToken);
+            await EsRequest.SendAsync(http, HttpMethod.Put, names.Index, body: null, EsRequest.JsonContentType, cancellationToken);
         }
 
-        await SendAsync(HttpMethod.Put, $"{names.Index}/_alias/{names.Alias}", body: null, JsonContentType, cancellationToken);
+        await EsRequest.SendAsync(http, HttpMethod.Put, $"{names.Index}/_alias/{names.Alias}", body: null, EsRequest.JsonContentType, cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<string, string>> GetContentHashesAsync(
@@ -46,8 +44,8 @@ public sealed class EsSpeechStore(HttpClient http, IndexNames names) : ISpeechSt
             },
         };
 
-        var response = await SendAsync(
-            HttpMethod.Post, $"{names.Index}/_search", JsonSerializer.Serialize(query), JsonContentType, cancellationToken);
+        var response = await EsRequest.SendAsync(
+            http, HttpMethod.Post, $"{names.Index}/_search", JsonSerializer.Serialize(query), EsRequest.JsonContentType, cancellationToken);
 
         using var document = JsonDocument.Parse(response);
         return document.RootElement.GetProperty("hits").GetProperty("hits").EnumerateArray()
@@ -56,12 +54,39 @@ public sealed class EsSpeechStore(HttpClient http, IndexNames names) : ISpeechSt
                 hit => hit.GetProperty("_source").GetProperty("content_hash").GetString()!);
     }
 
+    public async Task<IReadOnlySet<int>> GetIndexedSessionsAsync(int legislativePeriod, CancellationToken cancellationToken)
+    {
+        var query = new
+        {
+            size = 0,
+            query = new { term = new Dictionary<string, int> { ["legislative_period"] = legislativePeriod } },
+            aggs = new { sessions = new { terms = new { field = "session", size = MaxSessionsPerPeriod } } },
+        };
+
+        var response = await EsRequest.SendAsync(
+            http, HttpMethod.Post, $"{names.Index}/_search", JsonSerializer.Serialize(query), EsRequest.JsonContentType, cancellationToken);
+
+        using var document = JsonDocument.Parse(response);
+        return document.RootElement.GetProperty("aggregations").GetProperty("sessions").GetProperty("buckets").EnumerateArray()
+            .Select(bucket => bucket.GetProperty("key").GetInt32())
+            .ToHashSet();
+    }
+
     public async Task IndexAsync(IReadOnlyCollection<Speech> speeches, CancellationToken cancellationToken)
     {
         foreach (var batch in speeches.Chunk(BulkBatchSize))
         {
-            var response = await SendAsync(HttpMethod.Post, "_bulk", BulkBody(batch), NdjsonContentType, cancellationToken);
-            ThrowOnFailedItems(response);
+            var response = await EsRequest.SendAsync(http, HttpMethod.Post, "_bulk", BulkBody(batch), EsRequest.NdjsonContentType, cancellationToken);
+            EsRequest.ThrowOnFailedItems(response, "speeches");
+        }
+    }
+
+    public async Task DeleteAsync(IReadOnlyCollection<string> speechIds, CancellationToken cancellationToken)
+    {
+        foreach (var batch in speechIds.Chunk(BulkBatchSize))
+        {
+            var response = await EsRequest.SendAsync(http, HttpMethod.Post, "_bulk", DeleteBody(batch), EsRequest.NdjsonContentType, cancellationToken);
+            EsRequest.ThrowOnFailedItems(response, "speeches");
         }
     }
 
@@ -78,22 +103,16 @@ public sealed class EsSpeechStore(HttpClient http, IndexNames names) : ISpeechSt
         return body.ToString();
     }
 
-    private static void ThrowOnFailedItems(string bulkResponse)
+    private string DeleteBody(IEnumerable<string> speechIds)
     {
-        using var document = JsonDocument.Parse(bulkResponse);
-        if (!document.RootElement.GetProperty("errors").GetBoolean())
+        var body = new StringBuilder();
+        foreach (var id in speechIds)
         {
-            return;
+            var action = new { delete = new { _index = names.Index, _id = id } };
+            body.Append(JsonSerializer.Serialize(action)).Append('\n');
         }
 
-        var failures = document.RootElement.GetProperty("items").EnumerateArray()
-            .Select(item => item.GetProperty("index"))
-            .Where(result => result.TryGetProperty("error", out _))
-            .Select(result => $"{result.GetProperty("_id").GetString()}: {result.GetProperty("error").GetRawText()}")
-            .ToList();
-
-        throw new EsException(
-            $"{failures.Count} speeches were rejected. First failures: {string.Join("; ", failures.Take(MaxReportedBulkFailures))}");
+        return body.ToString();
     }
 
     private async Task<bool> IndexExistsAsync(CancellationToken cancellationToken)
@@ -107,20 +126,5 @@ public sealed class EsSpeechStore(HttpClient http, IndexNames names) : ISpeechSt
 
         response.EnsureSuccessStatusCode();
         return true;
-    }
-
-    private async Task<string> SendAsync(
-        HttpMethod method, string path, string? body, string contentType, CancellationToken cancellationToken)
-    {
-        using var request = new HttpRequestMessage(method, path)
-        {
-            Content = body is null ? null : new StringContent(body, Encoding.UTF8, contentType),
-        };
-        using var response = await http.SendAsync(request, cancellationToken);
-        var content = await response.Content.ReadAsStringAsync(cancellationToken);
-
-        return response.IsSuccessStatusCode
-            ? content
-            : throw new EsException($"{method} {path} failed with {(int)response.StatusCode}: {content}");
     }
 }

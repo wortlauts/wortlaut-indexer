@@ -46,6 +46,55 @@ public class ProtocolImporterTests
     }
 
     [Fact]
+    public async Task NewAndChangedSpeeches_AreCountedSeparately()
+    {
+        await Import(SampleProtocols.Period21);
+        var changedId = store.Speeches.Keys.Order().First();
+        store.Speeches[changedId] = store.Speeches[changedId] with { ContentHash = "outdated" };
+        store.Speeches.Remove(store.Speeches.Keys.Order().Last());
+
+        var result = Assert.Single(await Import(SampleProtocols.Period21));
+
+        Assert.Equal((1, 1, 0), (result.AddedCount, result.UpdatedCount, result.RemovedCount));
+    }
+
+    [Fact]
+    public async Task SpeechesThatAreNoLongerInTheProtocol_AreRemovedFromTheStore()
+    {
+        await Import(SampleProtocols.Period21);
+        store.Speeches["21-108-09999"] = TestSpeeches.Create(id: "21-108-09999", contentHash: "withdrawn");
+
+        var results = await Import(SampleProtocols.Period21);
+
+        Assert.Equal(1, Assert.Single(results).RemovedCount);
+        Assert.Equal(3, store.Speeches.Count);
+        Assert.DoesNotContain("21-108-09999", store.Speeches.Keys);
+    }
+
+    [Fact]
+    public async Task SpeechesOfOtherSessions_AreNeverRemoved()
+    {
+        store.Speeches["21-109-00100"] = TestSpeeches.Create(id: "21-109-00100", session: 109, contentHash: "other session");
+
+        await Import(SampleProtocols.Period21);
+
+        Assert.Contains("21-109-00100", store.Speeches.Keys);
+    }
+
+    [Fact]
+    public async Task ProtocolWithoutAnySpeech_DoesNotEmptyTheSession()
+    {
+        store.Speeches["21-108-00100"] = TestSpeeches.Create(contentHash: "indexed");
+        var protocolWithoutSpeeches = ProtocolParser.Parse(new MemoryStream(
+            System.Text.Encoding.UTF8.GetBytes(ProtocolXml.Create(21, 108, "2026-11-12"))));
+
+        var result = await new ProtocolImporter(store).ImportAsync(protocolWithoutSpeeches, cancellationToken);
+
+        Assert.Equal(0, result.RemovedCount);
+        Assert.Single(store.Speeches);
+    }
+
+    [Fact]
     public async Task ProtocolsOfOtherLegislativePeriods_AreSkipped()
     {
         var results = await Import(period: 20, SampleProtocols.Period21, SampleProtocols.Period20);
