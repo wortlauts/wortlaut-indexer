@@ -20,10 +20,16 @@ public static class ProtocolParser
         return new ParsedProtocol(header, speeches);
     }
 
-    public static ParsedProtocol ParseFile(string path)
+    public static ParsedProtocol Parse(Stream xml)
     {
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore };
-        using var reader = XmlReader.Create(path, settings);
+        using var reader = XmlReader.Create(xml, settings);
         return Parse(XDocument.Load(reader));
+    }
+
+    public static ParsedProtocol ParseFile(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Parse(stream);
     }
 }

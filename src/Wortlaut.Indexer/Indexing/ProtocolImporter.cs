@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Xml;
+using Wortlaut.Indexer.Model;
 using Wortlaut.Indexer.Parsing;
 
 namespace Wortlaut.Indexer.Indexing;
@@ -18,12 +19,12 @@ public sealed class ProtocolImporter(ISpeechStore store)
             var protocol = Parse(file);
             if (legislativePeriod is null || protocol.Header.LegislativePeriod == legislativePeriod)
             {
-                yield return await ImportProtocolAsync(protocol, cancellationToken);
+                yield return await ImportAsync(protocol, cancellationToken);
             }
         }
     }
 
-    private async Task<ProtocolImportResult> ImportProtocolAsync(ParsedProtocol protocol, CancellationToken cancellationToken)
+    public async Task<ProtocolImportResult> ImportAsync(ParsedProtocol protocol, CancellationToken cancellationToken)
     {
         var speeches = protocol.Speeches.Select(ContentHash.Seal).ToList();
         var knownHashes = await store.GetContentHashesAsync(
@@ -38,8 +39,21 @@ public sealed class ProtocolImporter(ISpeechStore store)
             await store.IndexAsync(changed, cancellationToken);
         }
 
-        return new ProtocolImportResult(protocol.Header, speeches.Count, changed.Count);
+        var stale = StaleSpeechIds(speeches, knownHashes);
+        if (stale.Count > 0)
+        {
+            await store.DeleteAsync(stale, cancellationToken);
+        }
+
+        var added = changed.Count(speech => !knownHashes.ContainsKey(speech.Id));
+        return new ProtocolImportResult(protocol.Header, speeches.Count, added, changed.Count - added, stale.Count);
     }
+
+    // A protocol without any speech is more likely a broken file than a session whose speeches were all withdrawn.
+    private static List<string> StaleSpeechIds(IReadOnlyCollection<Speech> speeches, IReadOnlyDictionary<string, string> knownHashes) =>
+        speeches.Count == 0
+            ? []
+            : knownHashes.Keys.Except(speeches.Select(speech => speech.Id)).ToList();
 
     private static ParsedProtocol Parse(string file)
     {

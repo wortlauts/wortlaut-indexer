@@ -1,5 +1,7 @@
 using Wortlaut.Indexer.Indexing;
 using Wortlaut.Indexer.Parsing;
+using Wortlaut.Indexer.Sources;
+using Wortlaut.Indexer.Sync;
 
 namespace Wortlaut.Indexer.Cli;
 
@@ -15,7 +17,7 @@ internal static class CommandGuard
             await command();
             return Success;
         }
-        catch (Exception exception) when (exception is ProtocolFormatException or EsException or HttpRequestException or IOException)
+        catch (Exception exception) when (exception is ProtocolFormatException or EsException or SyncException or ProtocolSourceException or HttpRequestException or IOException)
         {
             await Console.Error.WriteLineAsync(exception.Message);
             return Failure;

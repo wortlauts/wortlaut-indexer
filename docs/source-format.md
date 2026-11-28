@@ -6,7 +6,8 @@ Findings from reading real protocols of legislative periods 21, 20 and 19 agains
 
 - The [Bundestag Open Data page](https://www.bundestag.de/services/opendata) lists one XML file per session, for example `https://www.bundestag.de/resource/blob/1233202/21108.xml`. Archive files per period (for example `pp19.zip`) exist for older periods.
 - The file lists on that page are loaded dynamically from `https://www.bundestag.de/ajax/filterlist/de/services/opendata/<list-id>?offset=<n>`. This endpoint is undocumented and can change, so the downloader must not be the only way to get data: the importer also accepts a local directory of XML files.
-- The blob id in the URL changes with every revision, so URLs are not stable identifiers. Use the protocol's own `wahlperiode` and `sitzung-nr` instead.
+- Each listing entry has the XML link, a title such as "Plenarprotokoll der 112. Sitzung von Donnerstag, dem 26. November 2026" and the file size. The file name is the period plus the session number (`21112.xml`). The response header `hits-count` is the total number of entries of the list. The order of the entries is not strictly by session. The titles are hand-written and inconsistent (`12. Mai2022`, `26 . November 2025`, `- Teilprotokoll`, `Protokoll` instead of `Plenarprotokoll`), so the parser reads session and date leniently. The listing has no status or version.
+- The blob id in the URL changes with every revision (the file is served as immutable), so URLs are not stable identifiers. Use the protocol's own `wahlperiode` and `sitzung-nr` instead.
 - A whole protocol is 0.7 to 1.6 MB of XML.
 
 ## Structure
@@ -50,5 +51,5 @@ dbtplenarprotokoll  (attributes: wahlperiode, sitzung-nr, sitzung-datum dd.mm.yy
 
 - The index has a `speaker.faction` field, not a party (see ADR 0004). A `party` field needs the member master data (`MdB-Stammdaten.zip` on the Open Data page).
 - Questions of other members and the words of the presiding officer are not indexed yet.
-- Verify that revisions keep speech ids stable before relying on id plus content hash for idempotency.
+- Verify that revisions keep speech ids stable before relying on id plus content hash for idempotency. The sync removes speeches that a revised protocol no longer contains, so ids that change between revisions do not leave duplicates behind.
 - Check periods before 19: they are known to differ in format and are out of scope for phase 1.

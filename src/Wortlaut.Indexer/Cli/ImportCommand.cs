@@ -5,11 +5,6 @@ namespace Wortlaut.Indexer.Cli;
 
 internal static class ImportCommand
 {
-    private const string UsernameVariable = "ELASTICSEARCH_USERNAME";
-    private const string PasswordVariable = "ELASTICSEARCH_PASSWORD";
-    private const string DefaultElasticsearchUrl = "http://localhost:9200";
-    private static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(2);
-
     public static Command Create()
     {
         var source = new Option<DirectoryInfo>("--source")
@@ -21,46 +16,21 @@ internal static class ImportCommand
         {
             Description = "Only import protocols of this legislative period",
         };
-        var elasticsearch = new Option<string>("--elasticsearch")
-        {
-            Description = "Elasticsearch base URL",
-            DefaultValueFactory = _ => DefaultElasticsearchUrl,
-        };
-        elasticsearch.Validators.Add(result =>
-        {
-            var value = result.GetValueOrDefault<string>();
-            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
-            {
-                result.AddError($"'{value}' is not a valid http or https URL.");
-            }
-        });
-        var username = new Option<string?>("--elasticsearch-username")
-        {
-            Description = $"User to log in with. The password is read from the {PasswordVariable} environment variable",
-            DefaultValueFactory = _ => Environment.GetEnvironmentVariable(UsernameVariable),
-        };
-        var index = new Option<string>("--index")
-        {
-            Description = "Index to write to",
-            DefaultValueFactory = _ => new IndexNames().Index,
-        };
-        var alias = new Option<string>("--alias")
-        {
-            Description = "Alias that points to the index",
-            DefaultValueFactory = _ => new IndexNames().Alias,
-        };
+        var elasticsearch = new ElasticsearchOptions();
 
         var command = new Command("import", "Parse protocols and write their speeches to Elasticsearch")
         {
-            source, legislativePeriod, elasticsearch, username, index, alias,
+            source, legislativePeriod,
         };
+        foreach (var option in elasticsearch.All)
+        {
+            command.Options.Add(option);
+        }
 
         command.SetAction((parseResult, cancellationToken) => CommandGuard.RunAsync(async () =>
         {
-            var credentials = EsCredentials.From(parseResult.GetValue(username), Environment.GetEnvironmentVariable(PasswordVariable));
-            using var http = EsHttpClient.Create(new Uri(parseResult.GetRequiredValue(elasticsearch)), credentials, RequestTimeout);
-            var names = new IndexNames(parseResult.GetRequiredValue(index), parseResult.GetRequiredValue(alias));
-            var importer = new ProtocolImporter(new EsSpeechStore(http, names));
+            using var http = elasticsearch.CreateHttpClient(parseResult);
+            var importer = new ProtocolImporter(new EsSpeechStore(http, elasticsearch.ReadIndexNames(parseResult)));
             var files = parseResult.GetRequiredValue(source).EnumerateFiles("*.xml").Select(file => file.FullName).Order();
 
             var protocols = 0;
@@ -69,8 +39,7 @@ internal static class ImportCommand
             {
                 protocols++;
                 written += result.WrittenCount;
-                Console.WriteLine(
-                    $"{result.Header.LegislativePeriod}/{result.Header.Session}: {result.WrittenCount} of {result.SpeechCount} speeches written");
+                Console.WriteLine(result.Describe());
             }
 
             Console.WriteLine($"Done: {protocols} protocols, {written} speeches written");
