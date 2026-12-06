@@ -16,6 +16,7 @@ internal static class DownloadCommand
             Description = $"Legislative period to download ({string.Join(", ", BundestagProtocolSource.SupportedPeriods)})",
             Required = true,
         };
+        legislativePeriod.Validators.Add(SupportedLegislativePeriod.Validate);
         var target = new Option<DirectoryInfo>("--target")
         {
             Description = "Directory to store the protocol XML files in",
