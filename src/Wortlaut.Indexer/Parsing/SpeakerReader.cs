@@ -1,9 +1,10 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Wortlaut.Indexer.Model;
 
 namespace Wortlaut.Indexer.Parsing;
 
-internal static class SpeakerReader
+internal static partial class SpeakerReader
 {
     private const char IdSeparator = ' ';
 
@@ -25,23 +26,43 @@ internal static class SpeakerReader
         }
 
         var recordIsMerged = RawSpeakerId(announcement)!.Contains(IdSeparator);
-        return new Speaker(
+        var recordFaction = UnmergedFieldText(name.Element("fraktion"), recordIsMerged);
+        var speaker = new Speaker(
             Id: id,
             Name: FullName(name, recordIsMerged),
-            Faction: FactionNormalizer.Normalize(FieldText(name.Element("fraktion"), recordIsMerged)),
+            Faction: FactionNormalizer.ParliamentaryGroupOrNull(recordFaction),
             Role: XmlText.ValueOrNull(name.Element("rolle")?.Element("rolle_kurz")));
+
+        return FactionNormalizer.IsMergedFromSeveral(recordFaction)
+            ? ReadFromPrintedAnnouncement(announcement, speaker)
+            : speaker;
     }
+
+    private static Speaker ReadFromPrintedAnnouncement(XElement announcement, Speaker record)
+    {
+        var printedLine = TextNormalizer.Normalize(string.Concat(announcement.Nodes().OfType<XText>()));
+        var match = PrintedAnnouncement().Match(printedLine);
+        return match.Success
+            ? record with
+            {
+                Name = match.Groups["name"].Value,
+                Faction = FactionNormalizer.ParliamentaryGroupOrNull(match.Groups["faction"].Value),
+            }
+            : record;
+    }
+
+    [GeneratedRegex(@"^(?<name>.+) \((?<faction>[^()]+)\):$")]
+    private static partial Regex PrintedAnnouncement();
 
     private static string? RawSpeakerId(XElement announcement) =>
         (string?)announcement.Element("redner")?.Attribute("id");
 
     private static string FullName(XElement name, bool recordIsMerged) =>
         string.Join(' ', NameParts
-            .Select(part => FieldText(name.Element(part), recordIsMerged))
+            .Select(part => UnmergedFieldText(name.Element(part), recordIsMerged))
             .OfType<string>());
 
-    // The Bundestag data contains records merged from two persons: they carry several ids and repeat every field.
-    private static string? FieldText(XElement? field, bool recordIsMerged)
+    private static string? UnmergedFieldText(XElement? field, bool recordIsMerged)
     {
         var text = XmlText.ValueOrNull(field);
         return recordIsMerged && text is not null ? CollapseRepetition(text) : text;

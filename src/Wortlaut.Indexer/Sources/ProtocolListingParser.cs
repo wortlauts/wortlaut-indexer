@@ -15,13 +15,12 @@ internal static partial class ProtocolListingParser
         ProtocolAnchor().Matches(listingHtml)
             .Select(anchor => new ProtocolListing(
                 Session: int.Parse(anchor.Groups["session"].ValueSpan, CultureInfo.InvariantCulture),
-                Date: DateIn(anchor.Groups["title"].Value),
+                Date: ReadDateLeniently(anchor.Groups["title"].Value),
                 Url: new Uri(anchor.Groups["url"].Value)))
             .DistinctBy(protocol => protocol.FileName)
             .ToList();
 
-    // The titles are hand-written and inconsistent ("12. Mai2022", "26 . November 2025"), so the date is read leniently.
-    private static DateOnly? DateIn(string title)
+    private static DateOnly? ReadDateLeniently(string title)
     {
         var match = SessionDate().Match(title);
         if (!match.Success)

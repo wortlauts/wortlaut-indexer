@@ -11,10 +11,38 @@ public class FactionNormalizerTests
     [InlineData("Die Linke", "Die Linke")]
     [InlineData("Fraktionslos", "fraktionslos")]
     [InlineData("fraktionslos", "fraktionslos")]
-    [InlineData("Unbekannte Gruppe", "Unbekannte Gruppe")]
     public void Faction_IsMappedToItsCanonicalSpelling(string raw, string expected)
     {
-        Assert.Equal(expected, FactionNormalizer.Normalize(raw));
+        Assert.Equal(expected, FactionNormalizer.ParliamentaryGroupOrNull(raw));
+    }
+
+    [Theory]
+    [InlineData("Bremen")]
+    [InlineData("Unbekannte Gruppe")]
+    [InlineData("SPDCDU/CSU")]
+    public void ValueThatIsNoParliamentaryGroup_IsNoFaction(string raw)
+    {
+        Assert.Null(FactionNormalizer.ParliamentaryGroupOrNull(raw));
+    }
+
+    [Theory]
+    [InlineData("SPDCDU/CSU")]
+    [InlineData("AfDFDP")]
+    [InlineData("cdu/csuSPD")]
+    public void SeveralFactionsRunTogether_AreRecognisedAsMerged(string raw)
+    {
+        Assert.True(FactionNormalizer.IsMergedFromSeveral(raw));
+    }
+
+    [Theory]
+    [InlineData("SPD")]
+    [InlineData("CDU/CSU")]
+    [InlineData("Bremen")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void SingleOrUnknownFaction_IsNotMerged(string? raw)
+    {
+        Assert.False(FactionNormalizer.IsMergedFromSeveral(raw));
     }
 
     [Theory]
@@ -23,6 +51,6 @@ public class FactionNormalizerTests
     [InlineData("  ")]
     public void MissingFaction_StaysMissing(string? raw)
     {
-        Assert.Null(FactionNormalizer.Normalize(raw));
+        Assert.Null(FactionNormalizer.ParliamentaryGroupOrNull(raw));
     }
 }

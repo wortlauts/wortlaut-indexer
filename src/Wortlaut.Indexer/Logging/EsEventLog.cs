@@ -5,7 +5,6 @@ using Wortlaut.Indexer.Indexing;
 
 namespace Wortlaut.Indexer.Logging;
 
-// Writes into the central log data stream, whose template and retention belong to wortlaut-infra.
 public sealed class EsEventLog(HttpClient http, string serviceName, string dataStream = EsEventLog.DefaultDataStream) : IEventLog
 {
     public const string DefaultDataStream = "wortlaut-logs";

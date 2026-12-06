@@ -58,7 +58,6 @@ public sealed class BundestagProtocolSource(HttpClient http, TimeSpan pauseBetwe
     private static int? AnnouncedCount(HttpResponseMessage response) =>
         response.Headers.TryGetValues(HitsCountHeader, out var values) && int.TryParse(values.First(), out var count) ? count : null;
 
-    // A blocked request or a changed page must not look like "nothing new", so an incomplete list is an error.
     private static void EnsureListingIsComplete(int listedCount, int? announcedCount)
     {
         if (listedCount == 0)

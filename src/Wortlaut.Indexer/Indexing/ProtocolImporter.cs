@@ -39,7 +39,7 @@ public sealed class ProtocolImporter(ISpeechStore store)
             await store.IndexAsync(changed, cancellationToken);
         }
 
-        var stale = StaleSpeechIds(speeches, knownHashes);
+        var stale = SpeechIdsDroppedByRevision(speeches, knownHashes);
         if (stale.Count > 0)
         {
             await store.DeleteAsync(stale, cancellationToken);
@@ -49,11 +49,12 @@ public sealed class ProtocolImporter(ISpeechStore store)
         return new ProtocolImportResult(protocol.Header, speeches.Count, added, changed.Count - added, stale.Count);
     }
 
-    // A protocol without any speech is more likely a broken file than a session whose speeches were all withdrawn.
-    private static List<string> StaleSpeechIds(IReadOnlyCollection<Speech> speeches, IReadOnlyDictionary<string, string> knownHashes) =>
-        speeches.Count == 0
+    private static List<string> SpeechIdsDroppedByRevision(IReadOnlyCollection<Speech> speeches, IReadOnlyDictionary<string, string> knownHashes) =>
+        IsLikelyBrokenFile(speeches)
             ? []
             : knownHashes.Keys.Except(speeches.Select(speech => speech.Id)).ToList();
+
+    private static bool IsLikelyBrokenFile(IReadOnlyCollection<Speech> speeches) => speeches.Count == 0;
 
     private static ParsedProtocol Parse(string file)
     {

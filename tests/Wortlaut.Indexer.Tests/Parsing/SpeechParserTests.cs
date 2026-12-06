@@ -149,6 +149,48 @@ public class SpeechParserTests
         Assert.Equal(new Speaker("11005217", "Svenja Schulze", "SPD", null), speech.Speaker);
     }
 
+    [Theory]
+    [InlineData("Dirk-Ulrich Mende (SPD):", "Dirk-Ulrich Mende", "SPD")]
+    [InlineData("Alexander Föhr (CDU/CSU):", "Alexander Föhr", "CDU/CSU")]
+    public void SpeakerRecordMergedFromPersonsOfDifferentFactions_TakesNameAndFactionFromTheAnnouncement(
+        string announcement, string expectedName, string expectedFaction)
+    {
+        var speech = ParseInPlenum($"""
+            <rede id="ID2011606700">
+              <p klasse="redner"><redner id="11005304"><name><vorname>Dirk-UlrichAlexander</vorname><nachname>Mende Föhr</nachname><fraktion>SPDCDU/CSU</fraktion></name></redner>{announcement}</p>
+              <p klasse="J">Text.</p>
+            </rede>
+            """);
+
+        Assert.Equal(new Speaker("11005304", expectedName, expectedFaction, null), speech.Speaker);
+    }
+
+    [Fact]
+    public void SpeakerRecordMergedFromDifferentFactions_WithoutReadableAnnouncement_KeepsTheRecord()
+    {
+        var speech = ParseInPlenum("""
+            <rede id="ID2011606700">
+              <p klasse="redner"><redner id="11005304"><name><vorname>Dirk-UlrichAlexander</vorname><nachname>Mende Föhr</nachname><fraktion>SPDCDU/CSU</fraktion></name></redner></p>
+              <p klasse="J">Text.</p>
+            </rede>
+            """);
+
+        Assert.Equal(new Speaker("11005304", "Dirk-UlrichAlexander Mende Föhr", null, null), speech.Speaker);
+    }
+
+    [Fact]
+    public void BundesratMemberListedWithTheirState_HasNoFaction()
+    {
+        var speech = ParseInPlenum("""
+            <rede id="ID196001500">
+              <p klasse="redner"><redner id="10000"><name><titel>Dr.</titel><vorname>Carsten Sieling,</vorname><nachname>Bürgermeister</nachname><fraktion>Bremen</fraktion></name></redner>Dr. Carsten Sieling, Bürgermeister (Bremen):</p>
+              <p klasse="J">Text.</p>
+            </rede>
+            """);
+
+        Assert.Null(speech.Speaker.Faction);
+    }
+
     [Fact]
     public void RepeatedNameOfAnOrdinaryRecord_IsLeftAlone()
     {
