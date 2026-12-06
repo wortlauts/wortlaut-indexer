@@ -13,7 +13,7 @@ public class FactionNormalizerTests
     [InlineData("fraktionslos", "fraktionslos")]
     public void Faction_IsMappedToItsCanonicalSpelling(string raw, string expected)
     {
-        Assert.Equal(expected, FactionNormalizer.Normalize(raw));
+        Assert.Equal(expected, FactionNormalizer.ParliamentaryGroupOrNull(raw));
     }
 
     [Theory]
@@ -22,7 +22,7 @@ public class FactionNormalizerTests
     [InlineData("SPDCDU/CSU")]
     public void ValueThatIsNoParliamentaryGroup_IsNoFaction(string raw)
     {
-        Assert.Null(FactionNormalizer.Normalize(raw));
+        Assert.Null(FactionNormalizer.ParliamentaryGroupOrNull(raw));
     }
 
     [Theory]
@@ -51,6 +51,6 @@ public class FactionNormalizerTests
     [InlineData("  ")]
     public void MissingFaction_StaysMissing(string? raw)
     {
-        Assert.Null(FactionNormalizer.Normalize(raw));
+        Assert.Null(FactionNormalizer.ParliamentaryGroupOrNull(raw));
     }
 }

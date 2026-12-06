@@ -14,8 +14,7 @@ internal static class FactionNormalizer
         "fraktionslos",
     ];
 
-    // Only parliamentary groups count. Other values, such as the state a Bundesrat member represents, are no faction.
-    public static string? Normalize(string? faction)
+    public static string? ParliamentaryGroupOrNull(string? faction)
     {
         if (string.IsNullOrWhiteSpace(faction))
         {

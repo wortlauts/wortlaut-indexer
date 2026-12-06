@@ -16,7 +16,7 @@ public sealed class SyncLog(IEventLog log, TimeProvider clock)
         if (step.Import is not { } import)
         {
             fields["error.message"] = step.Error;
-            return WriteAsync(
+            return WriteBestEffortAsync(
                 new LogEvent(clock.GetUtcNow(), ProtocolAction, EventOutcome.Failure,
                     $"{options.LegislativePeriod}/{step.Protocol.Session} failed: {step.Error}", fields),
                 cancellationToken);
@@ -26,7 +26,7 @@ public sealed class SyncLog(IEventLog log, TimeProvider clock)
         fields["sync.speeches_added"] = import.AddedCount;
         fields["sync.speeches_updated"] = import.UpdatedCount;
         fields["sync.speeches_removed"] = import.RemovedCount;
-        return WriteAsync(
+        return WriteBestEffortAsync(
             new LogEvent(clock.GetUtcNow(), ProtocolAction, EventOutcome.Success, import.Describe(), fields),
             cancellationToken);
     }
@@ -45,7 +45,7 @@ public sealed class SyncLog(IEventLog log, TimeProvider clock)
 
         var outcome = summary.Succeeded && error is null ? EventOutcome.Success : EventOutcome.Failure;
         var message = error is null ? summary.ToString() : $"{summary} - aborted: {error}";
-        return WriteAsync(new LogEvent(clock.GetUtcNow(), RunAction, outcome, message, fields), cancellationToken);
+        return WriteBestEffortAsync(new LogEvent(clock.GetUtcNow(), RunAction, outcome, message, fields), cancellationToken);
     }
 
     private static Dictionary<string, object?> Fields(Guid runId, SyncOptions options) => new()
@@ -54,8 +54,7 @@ public sealed class SyncLog(IEventLog log, TimeProvider clock)
         ["sync.legislative_period"] = options.LegislativePeriod,
     };
 
-    // The log must never be the reason that an import fails.
-    private async Task WriteAsync(LogEvent logEvent, CancellationToken cancellationToken)
+    private async Task WriteBestEffortAsync(LogEvent logEvent, CancellationToken cancellationToken)
     {
         try
         {
