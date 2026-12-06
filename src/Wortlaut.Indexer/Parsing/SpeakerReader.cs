@@ -1,9 +1,10 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Wortlaut.Indexer.Model;
 
 namespace Wortlaut.Indexer.Parsing;
 
-internal static class SpeakerReader
+internal static partial class SpeakerReader
 {
     private const char IdSeparator = ' ';
 
@@ -25,12 +26,34 @@ internal static class SpeakerReader
         }
 
         var recordIsMerged = RawSpeakerId(announcement)!.Contains(IdSeparator);
-        return new Speaker(
+        var recordFaction = FieldText(name.Element("fraktion"), recordIsMerged);
+        var speaker = new Speaker(
             Id: id,
             Name: FullName(name, recordIsMerged),
-            Faction: FactionNormalizer.Normalize(FieldText(name.Element("fraktion"), recordIsMerged)),
+            Faction: FactionNormalizer.Normalize(recordFaction),
             Role: XmlText.ValueOrNull(name.Element("rolle")?.Element("rolle_kurz")));
+
+        return FactionNormalizer.IsMergedFromSeveral(recordFaction)
+            ? ReadFromAnnouncedText(announcement, speaker)
+            : speaker;
     }
+
+    // A record that merges persons of different factions cannot say who speaks; the printed line "Name (Faction):" can.
+    private static Speaker ReadFromAnnouncedText(XElement announcement, Speaker record)
+    {
+        var printedLine = TextNormalizer.Normalize(string.Concat(announcement.Nodes().OfType<XText>()));
+        var match = PrintedAnnouncement().Match(printedLine);
+        return match.Success
+            ? record with
+            {
+                Name = match.Groups["name"].Value,
+                Faction = FactionNormalizer.Normalize(match.Groups["faction"].Value),
+            }
+            : record;
+    }
+
+    [GeneratedRegex(@"^(?<name>.+) \((?<faction>[^()]+)\):$")]
+    private static partial Regex PrintedAnnouncement();
 
     private static string? RawSpeakerId(XElement announcement) =>
         (string?)announcement.Element("redner")?.Attribute("id");

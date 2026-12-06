@@ -14,6 +14,7 @@ internal static class FactionNormalizer
         "fraktionslos",
     ];
 
+    // Only parliamentary groups count. Other values, such as the state a Bundesrat member represents, are no faction.
     public static string? Normalize(string? faction)
     {
         if (string.IsNullOrWhiteSpace(faction))
@@ -23,6 +24,25 @@ internal static class FactionNormalizer
 
         var normalized = TextNormalizer.Normalize(faction);
         return CanonicalFactions.FirstOrDefault(canonical =>
-            string.Equals(canonical, normalized, StringComparison.OrdinalIgnoreCase)) ?? normalized;
+            string.Equals(canonical, normalized, StringComparison.OrdinalIgnoreCase));
     }
+
+    public static bool IsMergedFromSeveral(string? faction)
+    {
+        if (string.IsNullOrWhiteSpace(faction))
+        {
+            return false;
+        }
+
+        var normalized = TextNormalizer.Normalize(faction);
+        return !IsCanonical(normalized) && IsRunOfCanonicalFactions(normalized);
+    }
+
+    private static bool IsCanonical(string text) =>
+        CanonicalFactions.Any(canonical => string.Equals(canonical, text, StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsRunOfCanonicalFactions(string text) =>
+        text.Length == 0 || CanonicalFactions.Any(canonical =>
+            text.StartsWith(canonical, StringComparison.OrdinalIgnoreCase)
+            && IsRunOfCanonicalFactions(text[canonical.Length..]));
 }
