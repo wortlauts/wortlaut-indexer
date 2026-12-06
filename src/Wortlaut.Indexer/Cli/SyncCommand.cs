@@ -23,14 +23,7 @@ internal static class SyncCommand
             Description = $"Legislative period to synchronise ({string.Join(", ", BundestagProtocolSource.SupportedPeriods)})",
             DefaultValueFactory = _ => CurrentLegislativePeriod,
         };
-        legislativePeriod.Validators.Add(result =>
-        {
-            var value = result.GetValueOrDefault<int>();
-            if (!BundestagProtocolSource.SupportedPeriods.Contains(value))
-            {
-                result.AddError($"The legislative period {value} is not supported.");
-            }
-        });
+        legislativePeriod.Validators.Add(SupportedLegislativePeriod.Validate);
         var recheckLast = new Option<int>("--recheck-last")
         {
             Description = "Check the newest n protocols again besides the new ones, because protocols are corrected after the session",
