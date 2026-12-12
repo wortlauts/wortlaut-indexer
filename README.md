@@ -154,3 +154,7 @@ docs/                     notes on the source format
 ## Data
 
 Source data are official works of the Bundestag and not protected by copyright. See [testdata/README.md](testdata/README.md) for sources.
+
+## Licence
+
+The code is released under the [MIT licence](LICENSE). The protocol texts it processes are official works of the Bundestag, see [Data](#data).
