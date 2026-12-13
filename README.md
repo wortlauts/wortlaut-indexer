@@ -91,7 +91,7 @@ Besides the console output, `sync` writes its results to the central log, the El
 
 ## What a document looks like
 
-One document is the text of one speaker within one `rede` of a protocol, with the reactions during these words. The index is `speeches-v1`, read through the alias `speeches`. The mapping is strict and lives in [schema/index-template.json](schema/index-template.json); the decisions behind it are in [ADR 0004](https://github.com/wortlauts/wortlaut/blob/main/docs/adr/0004-speech-document-model.md).
+One document is the text of one speaker within one `rede` of a protocol, with the reactions during these words. The index is `speeches-v1`, read through the alias `speeches`. The mapping is strict and lives in [schema/index-template.json](schema/index-template.json).
 
 | Field | Content |
 | --- | --- |
