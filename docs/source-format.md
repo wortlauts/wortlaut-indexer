@@ -49,7 +49,7 @@ dbtplenarprotokoll  (attributes: wahlperiode, sitzung-nr, sitzung-datum dd.mm.yy
 
 ## Open points
 
-- The index has a `speaker.faction` field, not a party (see ADR 0004). A `party` field needs the member master data (`MdB-Stammdaten.zip` on the Open Data page).
+- The index has a `speaker.faction` field, not a party. A `party` field needs the member master data (`MdB-Stammdaten.zip` on the Open Data page).
 - Questions of other members and the words of the presiding officer are not indexed yet.
 - Verify that revisions keep speech ids stable before relying on id plus content hash for idempotency. The sync removes speeches that a revised protocol no longer contains, so ids that change between revisions do not leave duplicates behind.
 - Check periods before 19: they are known to differ in format and are out of scope for phase 1.
